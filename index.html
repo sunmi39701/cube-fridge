@@ -490,6 +490,7 @@
   var SB_KEY = "sb_publishable_wN82hV7R8YlYukhieM42XQ_gfwHWV05";
   var SB_TABLE = SB_URL + "/rest/v1/cube_inventory";
   var PENDING_KEY = "cube-fridge-pending-v1";
+  var MIGRATED_KEY = "cube-fridge-db-migrated-v1";
   var POLL_MS = 15000;
   var pending = {};            // id -> true(저장/수정) | false(삭제)
   var syncState = "boot";      // boot | busy | ok | off
@@ -632,7 +633,18 @@
   function initSync() {
     loadPending();
     if (syncBtn) syncBtn.addEventListener("click", function () { syncNow(); });
-    syncNow();
+    // 이 폰에 이미 있던 재고가 있으면, 첫 연동에서 이 폰의 숫자를 DB에 올린다
+    // (다른 기기에서 먼저 시딩한 값이 이 폰의 실제 재고를 덮어쓰지 않도록)
+    var migrated = lsGet(MIGRATED_KEY, false);
+    if (!migrated && state.items.length) {
+      state.items.forEach(function (it, i) {
+        if (typeof it.sort !== "number") it.sort = i + 1;
+        queue(it);
+      });
+    }
+    syncNow().then(function () {
+      if (!migrated && syncState === "ok") lsSet(MIGRATED_KEY, true);
+    });
     setInterval(function () { if (!document.hidden) syncNow(); }, POLL_MS);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) syncNow(); });
     window.addEventListener("focus", function () { syncNow(); });
