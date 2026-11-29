@@ -510,6 +510,7 @@
     var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
     if (opts.headers) for (var k in opts.headers) h[k] = opts.headers[k];
     opts.headers = h;
+    opts.cache = "no-store";
     return fetch(SB_TABLE + path, opts).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       if (r.status === 204) return null;
@@ -559,7 +560,7 @@
 
   var lastFingerprint = null;
   function pull() {
-    return api("?select=*&order=sort_order.asc,name.asc").then(function (rows) {
+    return api("?select=*&order=sort_order.asc,name.asc&_=" + Date.now()).then(function (rows) {
       rows = rows || [];
       if (rows.length) {
         var fp = JSON.stringify(rows.map(function (r) {
