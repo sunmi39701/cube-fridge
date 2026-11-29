@@ -511,6 +511,11 @@
     if (opts.headers) for (var k in opts.headers) h[k] = opts.headers[k];
     opts.headers = h;
     opts.cache = "no-store";
+    if (typeof AbortController !== "undefined" && !opts.signal) {
+      var ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      setTimeout(function () { try { ctrl.abort(); } catch (e) { /* ignore */ } }, 12000);
+    }
     return fetch(SB_TABLE + path, opts).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       if (r.status === 204) return null;
@@ -560,7 +565,7 @@
 
   var lastFingerprint = null;
   function pull() {
-    return api("?select=*&order=sort_order.asc,name.asc&_=" + Date.now()).then(function (rows) {
+    return api("?select=*&order=sort_order.asc,name.asc").then(function (rows) {
       rows = rows || [];
       if (rows.length) {
         var fp = JSON.stringify(rows.map(function (r) {
@@ -596,8 +601,9 @@
     if (syncing) return Promise.resolve();
     syncing = true;
     if (syncState !== "ok") setBadge("busy", "동기화 중…");
-    return flush()
-      .then(pull)
+    var work;
+    try { work = flush().then(pull); } catch (e) { work = Promise.reject(e); }
+    return work
       .then(function (changed) {
         lastSyncAt = new Date();
         setBadge("ok", "실시간 연동됨");
