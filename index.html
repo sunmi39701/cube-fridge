@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eafaf5">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>냉동실 큐브 재고판</title>
 <style>
   :root {
@@ -37,10 +40,28 @@
 
   /* ---------- header ---------- */
   header { padding: 22px 0 4px; }
-  .brand { display: flex; align-items: center; gap: 9px; }
-  .brand .ice { font-size: 26px; line-height: 1; }
-  .brand h1 { font-size: 20px; margin: 0; letter-spacing: -0.4px; font-weight: 800; }
-  .today { margin: 5px 0 0 35px; font-size: 12.5px; color: var(--ink-soft); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .app-icon {
+    width: 44px; height: 44px; flex: 0 0 auto; border-radius: 13px; display: block;
+    background: var(--mint-soft); box-shadow: 0 3px 10px rgba(47, 122, 110, .18);
+  }
+  .brand-main { flex: 1; min-width: 0; }
+  .brand h1 { font-size: 18px; margin: 0; letter-spacing: -0.4px; font-weight: 800; white-space: nowrap; }
+  .today { margin: 2px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+  .sync {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 5px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink-soft);
+    border-radius: 999px; padding: 7px 9px; font-size: 10.5px; font-weight: 700;
+    font-family: inherit; cursor: pointer; letter-spacing: -0.2px; white-space: nowrap;
+  }
+  .sync .sdot { width: 6px; height: 6px; border-radius: 50%; background: #b9c6c1; flex: 0 0 auto; }
+  .sync.ok { background: #f0fbf7; border-color: #cbe9df; color: var(--mint-deep); }
+  .sync.ok .sdot { background: #3fbf9a; box-shadow: 0 0 0 3px rgba(63, 191, 154, .16); }
+  .sync.busy { background: #fffdf6; border-color: #f0e4c8; color: #9c7b33; }
+  .sync.busy .sdot { background: #e8b44a; animation: sdotPulse 1s infinite; }
+  .sync.off { background: var(--warn-soft); border-color: #f3dcc0; color: #a55f16; }
+  .sync.off .sdot { background: var(--warn); }
+  @keyframes sdotPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 
   .summary {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
@@ -269,10 +290,15 @@
 <div class="wrap">
   <header>
     <div class="brand">
-      <span class="ice" aria-hidden="true">🧊</span>
-      <h1>냉동실 큐브 재고판</h1>
+      <img class="app-icon" src="icon.png" alt="" aria-hidden="true">
+      <div class="brand-main">
+        <h1>냉동실 큐브 재고판</h1>
+        <p class="today" id="todayLine"></p>
+      </div>
+      <button class="sync" id="syncBtn" type="button" aria-live="polite" title="탭하면 새로고침">
+        <span class="sdot" aria-hidden="true"></span><span id="syncText">연결 중</span>
+      </button>
     </div>
-    <p class="today" id="todayLine"></p>
 
     <div class="summary">
       <div class="sum total">
@@ -425,7 +451,9 @@
         weight: r[2],
         count: r[3],
         base: r[4],
-        frozen: shiftDays(r[5])
+        frozen: shiftDays(r[5]),
+        memo: "",
+        sort: i + 1
       };
     });
   }
@@ -453,6 +481,154 @@
   function byId(id) {
     for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return state.items[i];
     return null;
+  }
+
+  /* ---------------- Supabase 실시간 연동 ----------------
+     테이블: public.cube_inventory (anon 키 · RLS 전체 허용)
+     컬럼: id, name, category, grams, qty, refill_qty, frozen_date, memo, sort_order, updated_at */
+  var SB_URL = "https://zmxbmyapzquqqnquoypk.supabase.co";
+  var SB_KEY = "sb_publishable_wN82hV7R8YlYukhieM42XQ_gfwHWV05";
+  var SB_TABLE = SB_URL + "/rest/v1/cube_inventory";
+  var PENDING_KEY = "cube-fridge-pending-v1";
+  var POLL_MS = 15000;
+  var pending = {};            // id -> true(저장/수정) | false(삭제)
+  var syncState = "boot";      // boot | busy | ok | off
+  var syncing = false;
+  var lastSyncAt = null;
+
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } }
+
+  function loadPending() {
+    var p = lsGet(PENDING_KEY, {});
+    if (p && typeof p === "object" && !Array.isArray(p)) pending = p;
+  }
+  function savePending() { lsSet(PENDING_KEY, pending); }
+
+  function api(path, opts) {
+    opts = opts || {};
+    var h = { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" };
+    if (opts.headers) for (var k in opts.headers) h[k] = opts.headers[k];
+    opts.headers = h;
+    return fetch(SB_TABLE + path, opts).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      if (r.status === 204) return null;
+      return r.text().then(function (t) { return t ? JSON.parse(t) : null; });
+    });
+  }
+
+  function fromRow(r) {
+    return {
+      id: r.id, name: r.name, cat: r.category, weight: r.grams, count: r.qty,
+      base: r.refill_qty, frozen: r.frozen_date, memo: r.memo || "", sort: r.sort_order || 0
+    };
+  }
+  function toRow(it, idx) {
+    return {
+      id: it.id, name: it.name, category: it.cat, grams: it.weight, qty: it.count,
+      refill_qty: it.base, frozen_date: it.frozen,
+      memo: it.memo || "", sort_order: (typeof it.sort === "number" ? it.sort : (idx || 0)),
+      updated_at: new Date().toISOString()
+    };
+  }
+
+  function queue(it) { if (!it) return; pending[it.id] = true; savePending(); }
+  function queueDelete(id) { pending[id] = false; savePending(); }
+
+  function flush() {
+    var ids = Object.keys(pending);
+    if (!ids.length) return Promise.resolve();
+    return ids.reduce(function (chain, id) {
+      return chain.then(function () {
+        if (!Object.prototype.hasOwnProperty.call(pending, id)) return null;
+        if (pending[id] === false) {
+          return api("?id=eq." + encodeURIComponent(id), { method: "DELETE" }).then(function () {
+            delete pending[id]; savePending();
+          });
+        }
+        var it = byId(id);
+        if (!it) { delete pending[id]; savePending(); return null; }
+        return api("?on_conflict=id", {
+          method: "POST",
+          headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify([toRow(it, state.items.indexOf(it))])
+        }).then(function () { delete pending[id]; savePending(); });
+      });
+    }, Promise.resolve());
+  }
+
+  var lastFingerprint = null;
+  function pull() {
+    return api("?select=*&order=sort_order.asc,name.asc").then(function (rows) {
+      rows = rows || [];
+      if (rows.length) {
+        var fp = JSON.stringify(rows.map(function (r) {
+          return [r.id, r.name, r.category, r.grams, r.qty, r.refill_qty, r.frozen_date, r.memo, r.sort_order];
+        }));
+        if (fp === lastFingerprint) return false;
+        lastFingerprint = fp;
+        state.items = rows.map(fromRow);
+        save();
+        return true;
+      }
+      // DB가 비었으면 이 폰의 목록(없으면 기본 20종)을 그대로 올린다
+      if (!state.items.length) state.items = seed();
+      var bulk = state.items.map(function (it, i) { return toRow(it, i); });
+      return api("", {
+        method: "POST",
+        headers: { "Prefer": "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify(bulk)
+      }).then(function () { save(); return true; });
+    });
+  }
+
+  var syncBtn = document.getElementById("syncBtn");
+  var syncText = document.getElementById("syncText");
+  function setBadge(kind, text) {
+    syncState = kind;
+    if (!syncBtn) return;
+    syncBtn.classList.remove("ok", "busy", "off");
+    syncBtn.classList.add(kind);
+    syncText.textContent = text;
+  }
+  function syncNow() {
+    if (syncing) return Promise.resolve();
+    syncing = true;
+    if (syncState !== "ok") setBadge("busy", "동기화 중…");
+    return flush()
+      .then(pull)
+      .then(function (changed) {
+        lastSyncAt = new Date();
+        setBadge("ok", "실시간 연동됨");
+        if (changed !== false) render();
+      })
+      .catch(function () {
+        setBadge("off", "오프라인 · 폰에 저장");
+        render();
+      })
+      .then(function () { syncing = false; });
+  }
+
+  var pushTimer = null;
+  function pushSoon() {
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(function () {
+      flush().then(function () {
+        lastSyncAt = new Date();
+        if (syncState !== "ok") setBadge("ok", "실시간 연동됨");
+      }).catch(function () {
+        setBadge("off", "오프라인 · 폰에 저장");
+      });
+    }, 220);
+  }
+
+  function initSync() {
+    loadPending();
+    if (syncBtn) syncBtn.addEventListener("click", function () { syncNow(); });
+    syncNow();
+    setInterval(function () { if (!document.hidden) syncNow(); }, POLL_MS);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) syncNow(); });
+    window.addEventListener("focus", function () { syncNow(); });
   }
 
   /* ---------------- derived ---------------- */
@@ -616,6 +792,7 @@
     it.count = next;
     // 리필로 다시 채운 뒤에도 냉동일은 그대로 둔다 (직접 고치려면 수정)
     save();
+    queue(it); pushSoon();
     render();
   }
 
@@ -625,6 +802,7 @@
     it.count = it.base;
     it.frozen = todayStr();
     save();
+    queue(it); pushSoon();
     render();
     toast("🧊 " + it.name + " " + it.base + "개를 오늘 날짜로 새로 얼렸어요");
   }
@@ -659,6 +837,7 @@
       if (!it) return;
       var q = Math.min(ui.picked[id], it.count);
       it.count -= q;
+      queue(it);
       totalQty += q;
       if (it.count === 0) emptied++;
       names.push(it.name + " " + q);
@@ -669,6 +848,7 @@
     document.getElementById("batchBtn").classList.remove("on");
     document.getElementById("batchBtn").textContent = "🍱 오늘 이유식 만들기";
     save();
+    pushSoon();
     render();
     toast("🍱 " + names.join(", ") + " — " + totalQty + "개 차감했어요" +
       (emptied ? " · 품절 " + emptied + "종" : ""));
@@ -727,16 +907,23 @@
       if (it) {
         it.name = name; it.cat = cat; it.weight = weight;
         it.count = count; it.base = base; it.frozen = frozen;
+        queue(it);
       }
       toast("수정했어요");
     } else {
-      state.items.push({
+      var maxSort = 0;
+      state.items.forEach(function (x) { if ((x.sort || 0) > maxSort) maxSort = x.sort || 0; });
+      var made = {
         id: "c" + Date.now().toString(36),
-        name: name, cat: cat, weight: weight, count: count, base: base, frozen: frozen
-      });
+        name: name, cat: cat, weight: weight, count: count, base: base, frozen: frozen,
+        memo: "", sort: maxSort + 1
+      };
+      state.items.push(made);
+      queue(made);
       toast("🧊 " + name + " 큐브를 추가했어요");
     }
     save();
+    pushSoon();
     closeSheet();
     render();
   });
@@ -749,6 +936,7 @@
     state.items = state.items.filter(function (x) { return x.id !== id; });
     delete ui.picked[id];
     save();
+    queueDelete(id); pushSoon();
     closeSheet();
     render();
     toast("삭제했어요");
@@ -806,7 +994,9 @@
 
   /* ---------------- boot ---------------- */
   load();
+  loadPending();
   render();
+  initSync();
 })();
 </script>
 </body>
