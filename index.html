@@ -510,7 +510,7 @@
         if (p && Array.isArray(p.items)) { state.items = p.items; return; }
       }
     } catch (e) { /* ignore corrupted storage */ }
-    state.items = seed();
+    state.items = [];
     save();
   }
   function save() {
@@ -619,7 +619,7 @@
         return true;
       }
       // DB가 비었으면 이 폰의 목록(없으면 기본 20종)을 그대로 올린다
-      if (!state.items.length) state.items = seed();
+      return false;
       var bulk = state.items.map(function (it, i) { return toRow(it, i); });
       return api("", {
         method: "POST",
@@ -675,7 +675,7 @@
     if (syncBtn) syncBtn.addEventListener("click", function () { syncNow(); });
     // 이 폰에 이미 있던 재고가 있으면, 첫 연동에서 이 폰의 숫자를 DB에 올린다
     // (다른 기기에서 먼저 시딩한 값이 이 폰의 실제 재고를 덮어쓰지 않도록)
-    var migrated = lsGet(MIGRATED_KEY, false);
+    var migrated = true; /* 자동 일괄 업로드 금지 — DB에서 읽기만 한다 */
     if (!migrated && state.items.length) {
       state.items.forEach(function (it, i) {
         if (typeof it.sort !== "number") it.sort = i + 1;
