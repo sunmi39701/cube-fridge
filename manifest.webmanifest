@@ -1,14 +1,17 @@
 {
-  "name": "냉동실 큐브 재고판",
-  "short_name": "큐브 재고판",
-  "description": "이유식·고기 큐브 재고를 폰에서 바로 관리하는 앱",
+  "name": "이유식 냉장고",
+  "short_name": "이유식 냉장고",
+  "description": "아기 이유식 큐브 재고를 폰에서 바로 관리하는 앱",
+  "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eafaf5",
-  "theme_color": "#eafaf5",
+  "background_color": "#fffaf4",
+  "theme_color": "#f4fbf7",
   "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
+
