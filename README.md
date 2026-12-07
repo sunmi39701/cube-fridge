@@ -39,3 +39,27 @@ curl -s -X PATCH "$U?name=eq.$(python3 -c 'import urllib.parse;print(urllib.pars
 ```
 
 재고는 앱을 열어 둔 화면에 15초 안에, 또는 화면을 다시 켜면 즉시 반영됩니다.
+
+## 🔔 실시간 배지 · 알림 (웹 푸시)
+
+홈 화면에 추가한 아이폰 앱에서 **홈 화면 아이콘 빨간 숫자**와 **알림**을 받습니다.
+(iOS 16.4 이상 · 사파리 탭에서는 동작하지 않고 홈 화면 앱에서만 됩니다.)
+
+| 파일 | 역할 |
+| --- | --- |
+| `sw.js` | 서비스 워커 — `push` 수신 → 알림 표시 + `navigator.setAppBadge(개수)` |
+| `push.js` | 상단 `🔔 실시간 배지 켜기` 버튼, 알림 권한·구독, 앱이 열릴 때 배지 숫자 동기화 |
+| `manifest.webmanifest` | `display: standalone` · 홈 화면 앱 메타데이터 |
+
+- 배지 숫자 = **품절 종수 + 14일 경과 종수** (앱 상단 요약과 같은 기준)
+- 구독 정보는 `public.cube_push_subscriptions`(endpoint·p256dh·auth)에 저장됩니다
+- **비공개 VAPID 키는 이 저장소에 없습니다.** 발송은 워크스페이스 `cube-push/notify.py`(비밀키 `cube-push/vapid_private.pem`)가 맡습니다
+- `cube-push/notify.py` 또는 `cube-stock/stock.py`로 재고를 바꾸면 자동으로 푸시가 갑니다
+- 앱 안에서 직접 숫자를 바꾸는 경우에는 그 자리에서 배지·배너만 갱신됩니다(서버 발송 없음)
+
+### 폰에서 켜는 순서
+1. 사파리에서 `https://sunmi39701.github.io/cube-fridge/` 열기
+2. 공유 → **홈 화면에 추가**
+3. 홈 화면 아이콘으로 앱 열기
+4. 상단 **🔔 실시간 배지 켜기** 탭 → 알림 **허용**
+

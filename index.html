@@ -426,6 +426,15 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
+  /* service worker 는 파일 맨 아래 push.js 가 등록합니다 (실시간 배지·알림) */
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function () {});
+    });
+  }
+</script>
+
+<script>
 (function () {
   "use strict";
 
@@ -1058,5 +1067,6 @@
   initSync();
 })();
 </script>
+<script src="push.js" defer></script>
 </body>
 </html>
