@@ -222,8 +222,7 @@
 
     if (!state.standalone && isIOS()) {
       setBar('warn', '홈 화면에 추가하면 알림을 켤 수 있어요',
-        '사파리 공유 → <b>홈 화면에 추가</b> → 홈 화면 아이콘으로 열기',
-        '<button class="pb-btn" type="button" data-pb-enable>알림 켜기</button>');
+        '사파리 공유 → <b>홈 화면에 추가</b> → 홈 화면 아이콘으로 열기');
       return;
     }
 
@@ -292,6 +291,15 @@
   }
 
   /* ---------- 켜기 / 끄기 ---------- */
+  function readyOrFail() {
+    return Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(function (_, fail) {
+        setTimeout(function () { fail(new Error('service worker 준비 시간 초과')); }, 8000);
+      })
+    ]);
+  }
+
   function enable() {
     if (state.busy) return;
     if (!state.supported) {
@@ -313,7 +321,7 @@
         render();
         return null;
       }
-      return navigator.serviceWorker.ready.then(function (reg) {
+      return readyOrFail().then(function (reg) {
         return reg.pushManager.getSubscription().then(function (sub) {
           if (sub) return sub;
           return reg.pushManager.subscribe({
