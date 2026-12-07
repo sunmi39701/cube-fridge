@@ -188,9 +188,10 @@
 
   function setBar(kind, title, sub, action) {
     var bar = mount();
-    bar.className = kind ? '' : 'hide';
+    bar.className = (kind === 'hide') ? 'hide' : '';
     if (kind === 'warn') bar.classList.add('warn');
     if (kind === 'on') bar.classList.add('on');
+    bar.setAttribute('data-state', kind + (state.subscribed ? ':sub' : ':unsub'));
     var icon = kind === 'warn' ? '⚠️' : (state.subscribed ? '🔔' : '🔕');
     bar.innerHTML =
       '<span class="pb-ico" aria-hidden="true">' + icon + '</span>' +
@@ -208,7 +209,7 @@
 
   function render() {
     if (!state.supported) {
-      if (!isIOS() && !isStandalone()) { setBar('', '', ''); return; }
+      if (!isIOS() && !isStandalone()) { setBar('hide'); return; }
       setBar('warn', '이 화면에서는 알림을 켤 수 없어요',
         isIOS() ? '사파리 공유 → <b>홈 화면에 추가</b> 후 홈 화면 아이콘으로 열어 주세요.' : '홈 화면에 추가한 앱에서 열어 주세요.');
       return;
@@ -235,7 +236,7 @@
       return;
     }
 
-    setBar('', '실시간 배지 켜기', '품절·14일 지난 큐브를 홈 화면 배지와 알림으로 알려드려요',
+    setBar('plain', '실시간 배지 켜기', '품절·14일 지난 큐브를 홈 화면 배지와 알림으로 알려드려요',
       '<button class="pb-btn" type="button" data-pb-enable>🔔 켜기</button>');
   }
 
