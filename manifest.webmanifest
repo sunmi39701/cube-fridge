@@ -1,5 +1,4 @@
 {
-  "id": "./",
   "name": "이유식 냉장고",
   "short_name": "이유식 냉장고",
   "description": "아기 이유식 큐브 재고를 폰에서 바로 관리하는 앱",
@@ -7,7 +6,6 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#fffaf4",
   "theme_color": "#f4fbf7",
   "icons": [
@@ -25,3 +23,4 @@
     }
   ]
 }
+
